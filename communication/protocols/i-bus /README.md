@@ -18,6 +18,11 @@ uint16_t ibus_data[IBUS_USER_CHANNELS];
  /* USER CODE END PV */
 .
 .
+/* USER CODE BEGIN PFP */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart);
+
+/* USER CODE END PFP */
+.
 .
   /* USER CODE BEGIN 2 */
 
