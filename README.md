@@ -1,8 +1,8 @@
 # 🚁 Drone Project
 
-Modulární firmware pro dron psaný v C/C++.
+Modular firmware for UAVwings - longterm project, where the goal is to build fully working flight controller that competes with Arudiplot or Betaflight
 
-## Struktura projektu
+## Gitlab structure
 
 ```
 drone/
@@ -21,7 +21,7 @@ drone/
 └── docs/              # Dokumentace
 ```
 
-## Sestavení
+## build
 
 ```bash
 mkdir build && cd build
