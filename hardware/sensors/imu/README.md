@@ -1,16 +1,21 @@
 # IMU
 
-Driver pro inerciální měřicí jednotku (akcelerometr + gyroskop). Typicky MPU-6050 nebo ICM-42688 přes SPI/I2C.
+MPU-9250 - Gyro + Accel + Mag
 
-## Soubory
+Cube MX setup -
 
-| Soubor | Popis |
-|---|---|
-| `imu.h` | Hlavičkový soubor |
-| `imu.c` | Implementace |
+I2C1 - Parameter settings - Fast mode
+DMA mode - normal
 
-## Použití
+TIM6 - Paremeter Settings - Prescaler = 8399
+     -                    - Counter Period = 99
 
-```c
-// TODO: příklad použití
-```
+
+/*
+ * CONNECTION
+ * 3V = VCC
+ * GND = GND, AD0
+ * SDA = PB9
+ * SCL = PB6
+ * PB0 = INT
+ */
