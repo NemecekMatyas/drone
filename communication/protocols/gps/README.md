@@ -10,9 +10,43 @@ pinout je tedy:
     TX -> PC7
 
 Co se týče nastavení CubeMX
-    USART6 - BR - 115200, vše ostatní default, NVIC interrut enabled
+    USART6 - BR - 9600, vše ostatní default, NVIC interrut enabled
 
 main.c soubor
+
+/* USER CODE BEGIN Includes */
+#include <string.h>
+#include <stdlib.h>
+#include "neo7m.h"
+/* USER CODE END Includes */
+
+/* USER CODE BEGIN 2 */
+
+    NEO7M_Init(&huart6);
+
+/* USER CODE END 2 */
+
+  while (1)
+  {
+    /* USER CODE END WHILE */
+    MX_USB_HOST_Process();
+
+    /* USER CODE BEGIN 3 */
+
+    NEO7M_Process();
+
+  }
+/* USER CODE BEGIN 4 */
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
+    NEO7M_RxCallback(huart);
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
+    NEO7M_ErrorCallback(huart);
+}
+
+/* USER CODE END 4 */
 
 
 
