@@ -1,0 +1,135 @@
+Ground Control Station (GCS) - System Documentation
+Kompletní technická dokumentace a architektonický přehled projektu Drone Ground Control Station.
+Systém je navržen tak, aby přijímal telemetrická data v reálném čase přes LoRa (pomocí modulu Wio-E5), zpracovával je na Raspberry Pi a zobrazoval je na webovém dashboardu.
+Projekt je rozdělen do tří komponent: frontend (index.html), backend server (app.py) a vrstva komunikace s hardwarem (telemetry.py).
+
+1. Přehled architektuры systému
+Systém GCS pracuje na event-driven architektuře, která zajišťuje real-time responsivnost bez blokování hardwarových operací.
+
+Wio-E5 modul přijímá LoRa pakety a odesílá je přes USB (Serial) na Raspberry Pi
+telemetry.py nepřetržitě čte sériový port v background threadu, dekóduje HEX payload do CSV řetězce a parsuje ho do strukturovaných dat
+app.py přijímá strukturovaná data a okamžitě je vysílá všem připojeným web klientům přes WebSockets
+index.html přijímá WebSocket event a okamžitě aktualizuje vizuální přístroje, mapu a 3D model
+
+
+2. Nastavení prostředí a požadavky
+Hardware Requirements
+
+Raspberry Pi (funguje jako centrální server)
+Wio-E5 LoRa modul připojený přes USB (/dev/ttyUSB0)
+
+Software Dependencies
+Systém závisí na Python 3 a několika knihovnách. Nainstaluj je pomocí:
+
+
+Insert at cursor
+pip3 install flask flask-socketio eventlet pyserial
+
+
+Poznámka: Na novějších verzích Raspberry Pi OS možná budeš muset přidat --break-system-packages nebo použít apt install python3-eventlet python3-flask.
+
+
+3. Rozdělení modulů
+3.1. telemetry.py (Hardware Communication Layer)
+Soubor obsahuje třídu WioE5Telemetry. Funguje jako low-level hardware driver pro LoRa modul.
+Klíčové odpovědnosti:
+
+Serial Port Initialization: Navazuje spojení na /dev/ttyUSB0 s baudrate 9600
+
+Module Configuration: Po připojení odesílá přísnou sekvenci AT příkazů:
+
+AT - Probuzení modulu a ověření komunikace
+AT+MODE=TEST - Přepnutí do Point-to-Point (P2P) režimu
+AT+TEST=RFCFG,868,SF7,250,8,8,14,ON,OFF,OFF - Konfigurace rádiových parametrů (868 MHz, SF7, 250kHz, 14dBm)
+AT+TEST=RXLRPKT - Přepnutí do Continuous Receive Mode
+
+
+Asynchronous Reading (_receive_loop): Kritická funkce běžící v dedikovaném daemon threadu. Neustále hlídá sériový buffer na příchozí data. Běh v separátním threadu zajišťuje, že čekání na sériová data nezmrazí web server.
+
+Data Decoding: Když je paket přijat, Wio-E5 vypíše řetězec: +TEST: RX "HEX_STRING". Script izoluje HEX řetězec, dekóduje ho do ASCII textu a rozdělí ho čárkami.
+
+Receiver Re-arming: Po přijetí paketu modul automaticky opustí receive mode. Script okamžitě odesílá AT+TEST=RXLRPKT příkaz, aby modul pokračoval v naslouchání.
+
+
+3.2. app.py (Backend Server & WebSocket Bridge)
+Hlavní vstupní bod aplikace. Hostuje web server a spravuje real-time datový pipeline.
+Klíčové odpovědnosti:
+
+Web Server Hosting: Používá Flask framework k servírování frontend aplikace. Přístup na root URL (/) vrací index.html
+
+WebSocket Management: Používá Flask-SocketIO k udržování persistentních, obousměrných komunikačních kanálů s web prohlížečem. Na rozdíl od standardních HTTP requestů, které vyžadují, aby klient neustále žádal o aktualizace, WebSockets umožňují serveru pushovat data do prohlížeče v přesný okamžik příchodu.
+
+Concurrency (eventlet): Na začátku scriptu je volán eventlet.monkey_patch(). To optimalizuje Python prostředí pro asynchronní síťové operace, což umožňuje SocketIO serveru a sériovému threadu koexistovat bezproblémově.
+
+Data Broadcasting: Definuje callback nebo integraci s telemetry.py. Když jsou data parsována, vytvoří Python dictionary (např. {'temp': 24.5, 'roll': 15.0, ...}) a spustí socketio.emit('telemetry', data).
+
+
+3.3. index.html (Frontend User Interface)
+Obsahuje HTML, CSS a JavaScript odpovědný za operátorův dashboard.
+Klíčové odpovědnosti:
+
+UI Rendering: Zobrazuje vizuální komponenty (telemetrická čísla, stavové indikátory, 3D attitude indicator, GPS mapa)
+
+WebSocket Client: Připojuje se k backendu přes Socket.IO JavaScript knihovnu. Aktivně naslouchá telemetry eventu.
+
+DOM Manipulation: Po přijetí telemetry eventu JavaScript extrahuje JSON payload a dynamicky aktualizuje inner HTML příslušných display elementů.
+
+Signal Watchdog (Safety Mechanism): Kritická bezpečnostní funkce. JavaScript obsahuje timeout funkci (watchdog timer). Pokaždé, když přijde validní telemetrický paket, timer se resetuje. Pokud timer dosáhne určitého prahu (např. 1000 ms) bez nového paketu, předpokládá Loss of Signal (LOS). Script pak automaticky resetuje UI gauges na nulu nebo zobrazí "N/A". To zabraňuje operátorovi v pohledu na "staré" nebo zmrazené data, což by mohlo být katastrofální během letu.
+
+
+
+4. Komunikační protokol
+Aby se minimalizovala šířka pásma a maximalizovala rychlost přenosu přes LoRa, používá se vysoce optimalizovaná struktura oddělená čárkami místo verbose formátů jako JSON.
+Datový formát:
+
+
+Insert at cursor
+TEMP,ROLL,PITCH,YAW,LATITUDE,LONGITUDE
+
+Příklad payloadu:
+
+
+Insert at cursor
+24.5,15,25,30,49.1951,16.6068
+
+Transmisní proces (Drone Side):
+Před tím, než mikrokontrolér odešle data svému Wio-E5 modulu, musí být ASCII řetězec převeden na Hexadecimální reprezentaci.
+Například řetězec OK se převede na 4F4B a transmisní příkaz se stane:
+
+
+Insert at cursor
+AT+TEST=TXLRPKT,"4F4B"
+
+
+5. Instrukce pro spuštění
+Chceš-li spustit Ground Control Station:
+
+Připoj Wio-E5 modul na USB port Raspberry Pi
+
+Otevři terminál a naviguj do adresáře projektu:
+
+
+Insert at cursor
+cd ~/DroneGCS
+
+
+Spusť hlavní server script:
+
+
+Insert at cursor
+python3 app.py
+
+
+Ověř výstup terminálu. Měl bys vidět úspěšné AT command acknowledgments (+AT: OK) a potvrzení, že server běží na portu 5000.
+
+Na počítači připojeném ke stejné lokální síti otevři web prohlížeč a naviguj na IP adresu Raspberry Pi na portu 5000 (např. http://192.168.1.45:5000)
+
+
+
+6. Další kroky vývoje
+S plně funkčním Ground Control Station je další fází vývoj embedded software pro flight controller (např. STM32, ESP32 nebo podobný mikrokontrolér na dronu). Firmware flight controlleru musí být naprogramován tak, aby:
+
+Četl data z onboard sensorů (IMU, GPS, Teploměr)
+Formátoval data do definované CSV struktury
+Převedl řetězec do HEX formátu
+Transmitoval payload přes UART na onboard Wio-E5 modul pomocí příkazu AT+TEST=TXLRPKT,"<HEX>" v pravidelných intervalech (např. 2Hz až 5Hz)
