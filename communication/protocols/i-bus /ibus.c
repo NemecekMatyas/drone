@@ -72,13 +72,14 @@ void ibus_soft_failsafe(uint16_t* ibus_data, uint8_t fail_safe_max)
 	if(fail_safe_max > fail_safe_flag)
 		return;
 
-	// Clear ibus data
+	// Clear ibus data (Vynulujeme vyčtené kanály -> plyn na 0, což je správně)
 	for(int i = 0; i < IBUS_USER_CHANNELS; i++)
 		ibus_data[i] = 0;
 
-	// Clear ibus buffer
-	for(int j = 0; j < IBUS_LENGTH; j++)
-		uart_rx_buffer[j] = 0;
+	// !!! TOTO SMAZAT / ZAKOMENTOVAT !!!
+	// Nikdy nesmíme sahat do uart_rx_buffer, když běží DMA!
+	// for(int j = 0; j < IBUS_LENGTH; j++)
+	// 	uart_rx_buffer[j] = 0;
 
 	fail_safe_flag = 0;
 	return;
