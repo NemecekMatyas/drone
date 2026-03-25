@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drone GCS - Ground Control Station</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" 
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" 
+          crossorigin=""/>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            margin: 0; padding: 20px; font-family: 'Inter', -apple-system, sans-serif;
+            background: #f8f9fa; color: #1a1a1a; line-height: 1.6;
+        }
+        .container { max-width: 1800px; margin: 0 auto; }
+
+        /* === HLAVIČKA === */
+        .header {
+            background: white; border-radius: 8px; padding: 20px 30px; margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); display: flex;
+            justify-content: space-between; align-items: center;
+        }
+        .header h1 { font-size: 1.5rem; font-weight: 600; color: #1a1a1a; letter-spacing: -0.02em; }
+        .status-bar { display: flex; gap: 24px; align-items: center; font-size: 0.875rem; color: #6b7280; }
+        .status-indicator { display: flex; align-items: center; gap: 8px; font-weight: 500;}
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; transition: background 0.3s ease;}
+
+        /* === HLAVNÍ PANELY (Mapa + 3D) === */
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        .panel { 
+            background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+            display: flex; flex-direction: column; min-height: 450px; overflow: hidden;
+        }
+        .panel-header { padding: 16px 20px; border-bottom: 1px solid #e5e7eb; background: #fafafa; }
+        .panel-header h2 { font-size: 0.875rem; font-weight: 600; color: #374151; text-transform: uppercase; letter-spacing: 0.05em; }
+        .panel-content { flex: 1; min-height: 0; }
+        #map, #model3d { width: 100%; height: 100%; }
+        #model3d { background: #000; }
+
+        /* === TELEMETRIE (Spodní hodnoty) === */
+        .telemetry-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        .data-box { 
+            background: white; border-radius: 8px; padding: 24px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+            border-left: 4px solid #3b82f6;
+        }
+        .data-box h3 { font-size: 0.75rem; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; }
+        .data-value { font-family: 'IBM Plex Mono', monospace; font-size: 2rem; font-weight: 500; color: #1a1a1a; margin-bottom: 4px; }
+        .data-unit { font-size: 0.875rem; color: #9ca3af; font-weight: 400; }
+
+        /* === OVLÁDACÍ PANEL WAYPOINTŮ === */
+        .controls { background: white; border-radius: 8px; padding: 24px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+        .controls h2 { font-size: 0.875rem; font-weight: 600; color: #374151; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; }
+        .input-group { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        input[type="text"] { 
+            flex: 1; min-width: 300px; padding: 12px 16px; border-radius: 6px; border: 1px solid #d1d5db;
+            background: white; color: #1a1a1a; font-family: 'IBM Plex Mono', monospace; font-size: 0.875rem; transition: all 0.2s ease;
+        }
+        input[type="text"]:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
+        button { 
+            padding: 12px 24px; background: #3b82f6; color: white; border: none; border-radius: 6px;
+            cursor: pointer; font-family: 'Inter', sans-serif; font-weight: 500; font-size: 0.875rem; transition: all 0.2s ease;
+        }
+        button:hover { background: #2563eb; }
+        #wp-status { font-size: 0.875rem; color: #6b7280; font-weight: 500;}
+        #wp-status.success { color: #10b981; }
+
+        /* === RESPONZIVITA PRO MOBILY === */
+        @media (max-width: 1200px) { .dashboard { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) {
+            body { padding: 12px; }
+            .header { flex-direction: column; gap: 16px; align-items: flex-start; }
+            .status-bar { flex-direction: column; gap: 12px; align-items: flex-start; }
+            .telemetry-panel { grid-template-columns: 1fr; }
+            .input-group { flex-direction: column; align-items: stretch; }
+            input[type="text"] { min-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Ground Control Station</h1>
+            <div class="status-bar">
+                <div class="status-indicator">
+                    <div class="status-dot" id="conn-dot"></div>
+                    <span id="conn-text">Čekám na signál...</span>
+                </div>
+                <div class="status-indicator">
+                    <span id="system-time">--:--:--</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard">
+            <div class="panel">
+                <div class="panel-header"><h2>3D Vizualizace IMU</h2></div>
+                <div class="panel-content"><div id="model3d"></div></div>
+            </div>
+            
+            <div class="panel">
+                <div class="panel-header"><h2>GPS Mapa</h2></div>
+                <div class="panel-content"><div id="map"></div></div>
+            </div>
+        </div>
+
+        <div class="telemetry-panel">
+            <div class="data-box">
+                <h3>Teplota IMU</h3>
+                <div class="data-value" id="temp-val">--<span class="data-unit"> °C</span></div>
+            </div>
+            <div class="data-box">
+                <h3>Orientace (Roll / Pitch / Yaw)</h3>
+                <div class="data-value" id="orientation-val" style="font-size: 1.5rem;">0 / 0 / 0<span class="data-unit"> °</span></div>
+            </div>
+            <div class="data-box">
+                <h3>GPS Souřadnice</h3>
+                <div class="data-value" id="gps-val" style="font-size: 1rem;">Čekám na data...</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <h2>Zadání Waypointu</h2>
+            <div class="input-group">
+                <input type="text" id="waypoint-input" placeholder="Např. 49.1951, 16.6068 (nebo klikni do mapy)">
+                <button onclick="sendWaypoint()">Odeslat do dronu</button>
+                <span id="wp-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+
+    <script>
+        // === HODINY V HLAVIČCE ===
+        function updateSystemTime() {
+            const now = new Date();
+            document.getElementById('system-time').textContent = now.toLocaleTimeString('cs-CZ');
+        }
+        setInterval(updateSystemTime, 1000);
+        updateSystemTime();
+
+        // === PŘIPOJENÍ K PYTHON SERVERU ===
+        const socket = io();
+
+        // === INICIALIZACE MAPY ===
+        const BRNO_COORDS = [49.1951, 16.6068];
+        const map = L.map('map').setView(BRNO_COORDS, 15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+        
+        // Značka dronu
+        const droneMarker = L.marker(BRNO_COORDS).addTo(map);
+        
+        // Značka waypointu (cíl)
+        let waypointMarker = null;
+
+        function drawWaypoint(lat, lng) {
+            if (waypointMarker) {
+                map.removeLayer(waypointMarker);
+            }
+            waypointMarker = L.circleMarker([lat, lng], {
+                color: '#ef4444',
+                fillColor: '#ef4444',
+                fillOpacity: 0.5,
+                radius: 8
+            }).addTo(map);
+            waypointMarker.bindPopup("<b>Cílový Waypoint</b>").openPopup();
+        }
+
+        // Kliknutí do mapy
+        map.on('click', function(e) {
+            const lat = e.latlng.lat.toFixed(6);
+            const lng = e.latlng.lng.toFixed(6);
+            document.getElementById('waypoint-input').value = `${lat}, ${lng}`;
+            drawWaypoint(lat, lng);
+        });
+
+        // === INICIALIZACE 3D MODELU ===
+        const container = document.getElementById('model3d');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x111111);
+        const camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+
+        const gridHelper = new THREE.GridHelper(10, 10, 0x444444, 0x222222);
+        scene.add(gridHelper);
+
+        const geometry = new THREE.BoxGeometry(4, 0.5, 3);
+        const material = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+        const edges = new THREE.EdgesGeometry(geometry);
+        const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xffffff }));
+        const droneModel = new THREE.Mesh(geometry, material);
+        droneModel.add(line);
+        scene.add(droneModel);
+
+        camera.position.set(0, 2, 5);
+        camera.lookAt(0, 0, 0);
+
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            map.invalidateSize();
+        });
+
+        function degToRad(degrees) { return degrees * (Math.PI / 180); }
+
+        // === LOGIKA INDIKÁTORU SPOJENÍ A VYNULOVÁNÍ ===
+        let connectionTimeout;
+        const connDot = document.getElementById('conn-dot');
+        const connText = document.getElementById('conn-text');
+
+        function setConnectionStatus(isConnected) {
+            if (isConnected) {
+                connDot.style.background = '#10b981';
+                connText.textContent = 'Spojení s dronem aktivní';
+                connText.style.color = '#10b981';
+            } else {
+                connDot.style.background = '#ef4444';
+                connText.textContent = 'Čekám na signál z dronu...';
+                connText.style.color = '#ef4444';
+                
+                // VYNULOVÁNÍ HODNOT (Offline stav)
+                document.getElementById('temp-val').innerHTML = `--<span class="data-unit"> °C</span>`;
+                document.getElementById('orientation-val').innerHTML = `0 / 0 / 0<span class="data-unit"> °</span>`;
+                document.getElementById('gps-val').textContent = `Čekám na data...`;
+                
+                // SROVNÁNÍ MODELU A MAPY
+                droneModel.rotation.set(0, 0, 0);
+                map.setView(BRNO_COORDS, 15);
+                droneMarker.setLatLng(BRNO_COORDS);
+            }
+        }
+
+        // Úvodní stav je odpojeno
+        setConnectionStatus(false);
+
+        // === PŘÍJEM DAT ZE SERVERU ===
+        socket.on('telemetry', function(data) {
+            setConnectionStatus(true); // Ožíváme!
+
+            // Pojistka: pokud do 2s nedorazí nic dalšího, jdeme do offline stavu
+            clearTimeout(connectionTimeout);
+            connectionTimeout = setTimeout(() => {
+                setConnectionStatus(false);
+            }, 2000);
+
+            // Vykreslení přijatých dat
+            document.getElementById('temp-val').innerHTML = `${data.temp}<span class="data-unit"> °C</span>`;
+            document.getElementById('orientation-val').innerHTML = `${Math.round(data.roll)} / ${Math.round(data.pitch)} / ${Math.round(data.yaw)}<span class="data-unit"> °</span>`;
+            document.getElementById('gps-val').textContent = `${data.lat}, ${data.lon}`;
+
+            droneMarker.setLatLng(new L.LatLng(data.lat, data.lon));
+            
+            droneModel.rotation.x = degToRad(data.pitch);
+            droneModel.rotation.y = degToRad(data.yaw);
+            droneModel.rotation.z = degToRad(data.roll);
+        });
+
+        // === ODESLÁNÍ WAYPOINTU ===
+        function sendWaypoint() {
+            const input = document.getElementById('waypoint-input').value;
+            if(input) {
+                // Překreslení waypointu na mapě, pokud ho uživatel zadal ručně číslem
+                const coords = input.split(',');
+                if (coords.length === 2) {
+                    drawWaypoint(parseFloat(coords[0]), parseFloat(coords[1]));
+                }
+
+                // Odeslání do Python serveru
+                socket.emit('set_waypoint', { coords: input });
+                
+                const status = document.getElementById('wp-status');
+                status.textContent = "✓ Odesláno do Wio-E5";
+                status.classList.add('success');
+                setTimeout(() => { status.textContent = ""; status.classList.remove('success'); }, 2000);
+            }
+        }
+        
+        // Podpora odeslání přes klávesu Enter
+        document.getElementById('waypoint-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') sendWaypoint();
+        });
+    </script>
+</body>
+</html>
