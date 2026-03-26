@@ -6,6 +6,7 @@ from flask_socketio import SocketIO
 import serial
 import time
 import threading
+import math
 
 app = Flask(__name__)
 socketio = SocketIO(app, cors_allowed_origins="*")
@@ -26,6 +27,7 @@ class WioE5Telemetry:
             print(f"✅ Připojeno k {self.port}")
             self._send_cmd("AT")
             self._send_cmd("AT+MODE=TEST")
+            # Nastavení LoRa (868 MHz, SF7 atd.)
             self._send_cmd("AT+TEST=RFCFG,868,SF7,250,8,8,14,ON,OFF,OFF")
             self._send_cmd("AT+TEST=RXLRPKT")  # Zapnutí poslechu
             return True
@@ -39,28 +41,46 @@ class WioE5Telemetry:
             time.sleep(delay)
 
     def parse_and_emit(self, text):
-        """Chytrý parser: zpracuje text a pošle ho do webu"""
+        """Chytrý parser: zpracuje 18 hodnot z CSV, vypočítá úhly a pošle do webu"""
         try:
-            # 1. Zpracování "OK" - jen aktivace spojení
             if text == "OK":
-                socketio.emit('telemetry', {'temp': '--', 'roll': 0, 'pitch': 0, 'yaw': 0, 'lat': 'Čekám...', 'lon': ''})
-                return
+                return # Jen potvrzení AT příkazu
 
-            # 2. Zpracování čísel: TEPLOTA,ROLL,PITCH,YAW,LAT,LON
             parts = text.split(',')
-            if len(parts) == 6:
+            
+            # Očekáváme formát z C: LAT, LON, FIX, SAT, AX, AY, AZ, GX, GY, GZ, MX, MY, MZ, TEMP, CH0, CH1, CH2, CH3
+            if len(parts) >= 14: # Kontrolujeme alespoň po teplotu
+                lat = float(parts[0])
+                lon = float(parts[1])
+                # fix = int(parts[2]) # Zatím neposíláme do frontendu, ale můžeme
+                # sat = int(parts[3])
+                ax = float(parts[4])
+                ay = float(parts[5])
+                az = float(parts[6])
+                temp = float(parts[13])
+
+                # --- Výpočet Roll a Pitch z akcelerometru pro 3D model ---
+                # Převod na stupně pomocí goniometrických funkcí
+                roll = math.degrees(math.atan2(ay, az)) if az != 0 else 0
+                pitch = math.degrees(math.atan2(-ax, math.sqrt(ay*ay + az*az)))
+                yaw = 0 # Pro Yaw bychom museli fúzovat magnetometr, pro začátek dáme 0
+
                 data = {
-                    'temp': float(parts[0]),
-                    'roll': float(parts[1]),
-                    'pitch': float(parts[2]),
-                    'yaw': float(parts[3]),
-                    'lat': float(parts[4]),
-                    'lon': float(parts[5])
+                    'temp': round(temp, 1),
+                    'roll': round(roll, 1),
+                    'pitch': round(pitch, 1),
+                    'yaw': yaw,
+                    'lat': lat,
+                    'lon': lon
                 }
+                
                 socketio.emit('telemetry', data)
                 print(f"📡 Odesláno do webu: {data}")
-        except ValueError:
-            print(f"⚠️ Nelze rozparsovat data: {text}")
+            else:
+                print(f"⚠️ Málo dat v paketu ({len(parts)} hodnot): {text}")
+                
+        except Exception as e:
+            print(f"⚠️ Nelze rozparsovat data: {text} | Chyba: {e}")
 
     def _receive_loop(self):
         while self.running:
@@ -75,21 +95,25 @@ class WioE5Telemetry:
                     if line:
                         print(f"[Z MODULU]: {line}")
                         
-                        # Pokud modul přijal LoRa paket
+                        # Pokud modul přijal LoRa P2P paket (Hexadecimální formát)
                         if '+TEST: RX' in line:
                             try:
+                                # Vytáhne HEX string, který je v uvozovkách
                                 hex_data = line.split('"')[1]
+                                # Převede HEX zpět na náš CSV text
                                 decoded_text = bytes.fromhex(hex_data).decode('utf-8')
-                                print(f"🔍 Dekódováno z Hex: {decoded_text}")
+                                print(f"🔍 Dekódováno: {decoded_text}")
+                                
+                                # Pošle text k rozřezání a odeslání na web
                                 self.parse_and_emit(decoded_text)
                                 
                                 # POZOR: Wio-E5 po přijetí vypne poslech. Musíme ho znovu zapnout!
                                 self._send_cmd("AT+TEST=RXLRPKT")
-                            except IndexError:
-                                pass
+                            except Exception as e:
+                                print(f"❌ Chyba dekódování HEXu: {e}")
                         
                         # Fallback pro přímé zadání textu po kabelu
-                        elif ',' in line or line == "OK":
+                        elif ',' in line:
                             self.parse_and_emit(line)
                             
             except Exception as e:
