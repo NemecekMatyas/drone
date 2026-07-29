@@ -1,10 +1,3 @@
-/*
- * flysky_ibus.h
- *
- *  Created on: Feb 4, 2021
- *      Author: mokhwasomssi
- */
-
 
 #ifndef __IBUS_H__
 #define __IBUS_H__
