@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// --- EXTERNÍ PROMĚNNÉ Z TVÝCH OSTATNÍCH MODULŮ ---
+// 
 extern float latitude;
 extern float longitude;
 extern uint8_t fix_quality;
