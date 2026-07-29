@@ -1,10 +1,3 @@
-/*
- * flysky_ibus.h
- *
- *  Created on: Feb 4, 2021
- *      Author: mokhwasomssi
- */
-
 
 #include "ibus.h"
 
