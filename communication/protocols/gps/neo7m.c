@@ -24,7 +24,7 @@ uint8_t msg_ready = 0;
 // Pointer na UART, který modulu předáme z main.c
 static UART_HandleTypeDef *gps_huart;
 
-// Původní funkce pro rozkouskování dat (ponecháno přesně jak jsi měl)
+//rozkouskování dat
 void get_nmea_field(char* sentence, uint8_t field_num, char* output) {
     uint8_t current_field = 0;
     uint16_t i = 0, j = 0;
@@ -41,7 +41,7 @@ void get_nmea_field(char* sentence, uint8_t field_num, char* output) {
     output[j] = '\0';
 }
 
-// Původní funkce pro převod souřadnic
+//funkce pro převod souřadnic
 float convert_to_degrees(char* raw_coord) {
     if (strlen(raw_coord) < 4) return 0.0f;
     float raw = atof(raw_coord);
@@ -50,7 +50,7 @@ float convert_to_degrees(char* raw_coord) {
     return degrees + (minutes / 60.0f);
 }
 
-// Původní hlavní parsovací funkce
+//hlavní parsovací funkce
 void parse_gpgga() {
     char temp[20];
 
@@ -81,7 +81,7 @@ void NEO7M_Init(UART_HandleTypeDef *huart) {
     HAL_UART_Receive_IT(gps_huart, &rx_byte, 1);
 }
 
-// Tuto funkci budeme točit ve while(1)
+
 void NEO7M_Process(void) {
     if (msg_ready) {
         msg_ready = 0;
