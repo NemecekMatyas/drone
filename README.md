@@ -1,4 +1,6 @@
-# 🚁 Drone Project
+#This project is currently being worked on!
+
+# Drone Project
 
 Modular firmware for UAVwings - longterm project, where the goal is to build fully working flight controller that competes with Arudiplot or Betaflight
 
@@ -7,18 +9,18 @@ Modular firmware for UAVwings - longterm project, where the goal is to build ful
 ```
 drone/
 ├── hardware/
-│   ├── sensors/       # IMU, GPS, barometr, ultrazvuk
-│   └── peripherals/   # Motory, ESC, kamera
+│   ├── sensors/       # IMU, GPS, barometr, ultrasound
+│   └── peripherals/   # Motors, ESC, camera
 ├── control/
-│   ├── stabilization/ # PID regulátory
-│   ├── navigation/    # Navigace, waypoints
-│   └── rc/            # RC ovládání
+│   ├── stabilization/ # PID regulators
+│   ├── navigation/    # Naviagtion, waypoints
+│   └── rc/            # RC controll
 ├── communication/
-│   ├── telemetry/     # Telemetrie
+│   ├── telemetry/     # telemetry
 │   └── protocols/     # UART, SPI, I2C, MAVLink
-├── integration/       # Vše dohromady
-├── lib/               # Sdílené knihovny (math, filtry)
-└── docs/              # Dokumentace
+├── integration/       # All together
+├── lib/               # shared libraries (math, filters)
+└── docs/              # Documentation
 ```
 
 ## build
@@ -29,15 +31,7 @@ cmake ..
 make
 ```
 
-## Větve
-
-| Větev | Účel |
-|---|---|
-| `main` | Stabilní, otestovaný kód |
-| `develop` | Aktivní vývoj |
-| `feature/*` | Nové funkce |
-
-## Milníky
+## MIlestones
 
 - [ ] v0.1 — Senzory (IMU, GPS, barometr)
 - [ ] v0.2 — Stabilizace (PID)
